@@ -20,7 +20,7 @@ El [workflow manual](../.github/workflows/validate.yml) permite repetir las comp
 
 El 13 de diciembre de 2026 se añadió la edición en inglés con la misma estructura, guías, plantillas y portadas, con carpetas y metadatos en inglés (`type`, `status`, `updated`, `summary`). El validador detecta la edición por la carpeta `sistema/` o `system/` y aplica su vocabulario. El cambio de idioma se hace con [set_language.py](scripts/set_language.py) o con el [workflow de idioma](../.github/workflows/set-language.yml), que no se ejecuta en la plantilla y se niega a actuar cuando la copia ya tiene notas propias.
 
-Ese día la suite pasó NEXO_TESTS pruebas con Python 3.15 y el validador dio cero errores y cero advertencias sobre la base. En clones temporales se aplicó cada edición tal como la documenta esta base. La copia en español quedó con NEXO_ES_FILES archivos y la copia en inglés con NEXO_EN_FILES, ambas con cero errores y cero advertencias y con su suite completa en verde. El workflow de idioma no se ejecutó en GitHub Actions durante esta verificación.
+Ese día la suite pasó 63 pruebas con Python 3.15 y el validador dio cero errores y cero advertencias sobre la base. En clones temporales se aplicó cada edición tal como la documenta esta base. La copia en español quedó con 33 archivos y la copia en inglés con 33, ambas con cero errores y cero advertencias y con su suite completa en verde. El workflow de idioma no se ejecutó en GitHub Actions durante esta verificación.
 
 ## Uso posterior
 
