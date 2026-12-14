@@ -18,10 +18,29 @@ from uuid import UUID
 from markdown_it import MarkdownIt
 import yaml
 
-AREAS = set('perfil salud relaciones trabajo finanzas hogar tecnologia aprendizaje ocio-y-viajes ideas-y-futuro _bandeja'.split())
-TYPES = set('tema proyecto persona decision idea aprendizaje experiencia registro'.split())
-STATES = set('activo borrador en-curso por-confirmar cerrado archivado sustituido'.split())
+# Each copy of Nexo uses one language edition. The profile is detected from the
+# system folder: `sistema/` is the Spanish edition and `system/` the English one.
+PROFILES = {
+    'es': {
+        'system': 'sistema',
+        'areas': set('perfil salud relaciones trabajo finanzas hogar tecnologia aprendizaje ocio-y-viajes ideas-y-futuro _bandeja'.split()),
+        'types': set('tema proyecto persona decision idea aprendizaje experiencia registro'.split()),
+        'states': set('activo borrador en-curso por-confirmar cerrado archivado sustituido'.split()),
+        'keys': {'type': 'tipo', 'state': 'estado', 'updated': 'actualizado', 'summary': 'resumen', 'verified': 'verificado', 'replaced_by': 'sustituido_por'},
+    },
+    'en': {
+        'system': 'system',
+        'areas': set('profile health relationships work finances home technology learning leisure-and-travel ideas-and-future _inbox'.split()),
+        'types': set('topic project person decision idea learning experience log'.split()),
+        'states': set('active draft in-progress to-confirm closed archived replaced'.split()),
+        'keys': {'type': 'type', 'state': 'status', 'updated': 'updated', 'summary': 'summary', 'verified': 'verified', 'replaced_by': 'replaced_by'},
+    },
+}
+# Spanish names stay importable for existing callers.
+AREAS, TYPES, STATES = (PROFILES['es'][key] for key in ('areas', 'types', 'states'))
 EXCLUDED = {'.git', '.venv', '__pycache__', 'node_modules'}
+# Untranslated editions shipped by the template are not part of the active copy.
+EXCLUDED_ROOTS = {'i18n'}
 FUNCTIONAL_EXCLUSIONS = {'plantillas', 'templates', 'fixtures', 'tests'}
 CONFLICT = re.compile(r'^(?:<{7}(?: |$)|={7}$|>{7}(?: |$)|\|{7}(?: |$))')
 PARSER = MarkdownIt('commonmark').enable('table')
@@ -91,9 +110,21 @@ def heading_ids(tokens):
     return seen
 
 
+def detect_profile(root: Path):
+    found = [name for name, profile in PROFILES.items() if (root / profile['system']).is_dir()]
+    if len(found) > 1:
+        return None
+    return PROFILES[found[0] if found else 'es']
+
+
 def validate_repository(root: Path) -> ValidationResult:
     root = root.resolve()
     result = ValidationResult()
+    profile = detect_profile(root)
+    if profile is None:
+        result.errors.append('sistema/ and system/ both exist: keep a single language edition')
+        return result
+    areas, keys, system = profile['areas'], profile['keys'], profile['system']
     documents, metadata, graph, ids = {}, {}, {}, {}
     def error(path, message):
         result.errors.append(f'{path.relative_to(root)}: {message}')
@@ -101,7 +132,7 @@ def validate_repository(root: Path) -> ValidationResult:
         result.warnings.append(f'{path.relative_to(root)}: {message}')
     def excluded(path):
         parts = path.relative_to(root).parts
-        return bool(EXCLUDED.intersection(parts) or (len(parts) > 1 and parts[0] == 'sistema' and parts[1] in FUNCTIONAL_EXCLUSIONS))
+        return bool(EXCLUDED.intersection(parts) or parts[0] in EXCLUDED_ROOTS or (len(parts) > 1 and parts[0] == system and parts[1] in FUNCTIONAL_EXCLUSIONS))
     for entry in ('README.md', 'START_HERE.md'):
         if not (root / entry).is_file():
             error(root / entry, 'Required entry index is missing')
@@ -141,11 +172,11 @@ def validate_repository(root: Path) -> ValidationResult:
             if not isinstance(data, dict):
                 error(path, 'Front matter must be a mapping')
                 data = {}
-        elif path.relative_to(root).parts[0] in AREAS and path.name != 'README.md':
+        elif path.relative_to(root).parts[0] in areas and path.name != 'README.md':
             error(path, 'Content note requires front matter')
         if data is not None:
             metadata[path] = data
-            for key in ('id', 'tipo', 'estado', 'actualizado', 'resumen'):
+            for key in ('id', keys['type'], keys['state'], keys['updated'], keys['summary']):
                 if key not in data:
                     error(path, f'Missing metadata {key}')
             ident = data.get('id')
@@ -155,23 +186,23 @@ def validate_repository(root: Path) -> ValidationResult:
                 error(path, f'Duplicate id also in {ids[ident].relative_to(root)}')
             else:
                 ids[ident] = path
-            for key, allowed in [('tipo', TYPES), ('estado', STATES)]:
+            for key, allowed in [(keys['type'], profile['types']), (keys['state'], profile['states'])]:
                 if not isinstance(data.get(key), str) or data[key] not in allowed:
                     error(path, f'Invalid {key}')
-            if not isinstance(data.get('resumen'), str) or not data['resumen'].strip():
-                error(path, 'resumen must be a nonempty string')
+            if not isinstance(data.get(keys['summary']), str) or not data[keys['summary']].strip():
+                error(path, f"{keys['summary']} must be a nonempty string")
             if 'aliases' in data and (not isinstance(data['aliases'], list) or any(not isinstance(a, str) or not a.strip() for a in data['aliases'])):
                 error(path, 'aliases must be a list of nonempty strings')
-            for key in ('actualizado', 'verificado'):
-                if key == 'verificado' and key not in data:
+            for key in (keys['updated'], keys['verified']):
+                if key == keys['verified'] and key not in data:
                     continue
                 value = valid_date(data.get(key))
                 if value is None:
                     error(path, f'{key} must be an ISO calendar date YYYY-MM-DD')
                 elif value > date.today():
                     warning(path, f'{key} date is in the future and needs review')
-            if 'sustituido_por' in data and not valid_id(data['sustituido_por']):
-                error(path, 'sustituido_por must be an n-UUIDv4')
+            if keys['replaced_by'] in data and not valid_id(data[keys['replaced_by']]):
+                error(path, f"{keys['replaced_by']} must be an n-UUIDv4")
         tokens = PARSER.parse(body)
         documents[path] = tokens
         graph[path] = set()
@@ -229,14 +260,14 @@ def validate_repository(root: Path) -> ValidationResult:
             reachable.add(path)
             pending.extend(graph.get(path, set()) - reachable)
     for path in documents:
-        if path in metadata or (path.relative_to(root).parts[0] in AREAS and path.name != 'README.md'):
+        if path in metadata or (path.relative_to(root).parts[0] in areas and path.name != 'README.md'):
             if path not in reachable:
                 warning(path, 'Orphan content note has no route from entry indexes')
     replacements = {}
     for path, data in metadata.items():
-        if 'sustituido_por' not in data or not valid_id(data['sustituido_por']):
+        if keys['replaced_by'] not in data or not valid_id(data[keys['replaced_by']]):
             continue
-        target = ids.get(data['sustituido_por'])
+        target = ids.get(data[keys['replaced_by']])
         if target is None:
             error(path, 'Replacement id does not exist')
         elif target == path:

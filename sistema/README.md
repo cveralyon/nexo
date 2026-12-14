@@ -11,6 +11,7 @@ Esta carpeta reúne el protocolo, las reglas, las plantillas y las comprobacione
 
 ## Utilidades opcionales
 
+- [Cambio de idioma](scripts/set_language.py) deja la copia en español o en inglés antes de crear notas. También puede ejecutarse desde el [workflow de idioma](../.github/workflows/set-language.yml).
 - [Validador estructural](scripts/validate_nexo.py) revisa estructura, metadatos y enlaces locales.
 - [Dependencias de desarrollo](requirements-dev.txt) prepara la comprobación con Python 3.12.
 - [Pruebas del validador](tests/test_validate_nexo.py) y [pruebas de aceptación](tests/test_acceptance.py) cubren casos sintéticos.
